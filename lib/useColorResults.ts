@@ -46,7 +46,8 @@ export function useColorResults(
     setSubmitError(false)
   }
 
-  async function fetchResults(forceGeneral = false): Promise<Result[]> {
+  // Returns every name, so percentages are shares of all answers.
+  async function fetchResults(forceGeneral = false): Promise<Omit<Result, "pct">[]> {
     if (isCvdFiltered && !forceGeneral) {
       const { data, error } = await supabase
         .from("submissions")
@@ -59,11 +60,7 @@ export function useColorResults(
 
       const counts: Record<string, number> = {}
       data.forEach((r) => { counts[r.name] = (counts[r.name] ?? 0) + 1 })
-      const total = data.length
-      return Object.entries(counts)
-        .map(([name, count]) => ({ name, count, pct: (count / total) * 100 }))
-        .sort((a, b) => b.pct - a.pct)
-        .slice(0, MAX_DISPLAYED)
+      return Object.entries(counts).map(([name, count]) => ({ name, count }))
     }
 
     const { data, error } = await supabase
@@ -71,12 +68,8 @@ export function useColorResults(
       .select("name, count")
       .eq("color_hex", chip.hex)
       .eq("language", language)
-      .order("count", { ascending: false })
-      .limit(MAX_DISPLAYED)
 
-    if (error || !data?.length) return []
-    const total = data.reduce((sum, r) => sum + r.count, 0)
-    return data.map((r) => ({ name: r.name, count: r.count, pct: (r.count / total) * 100 }))
+    return error || !data ? [] : data
   }
 
   async function fetchPool(name: string, forceGeneral = false): Promise<RGB[]> {
@@ -134,20 +127,22 @@ export function useColorResults(
     if (usingFallback) data = await fetchResults(true)
     setCvdFallback(usingFallback)
 
-    // Ensure the user's answer appears even if the DB hasn't caught up.
-    // Strict popularity: re-sort and cap, so a rare submission falls off.
-    if (!data.find((r) => r.name === name)) {
-      data = [{ name, count: 1, pct: 0 }, ...data]
-      const total = data.reduce((sum, r) => sum + r.count, 0)
-      data = data.map((r) => ({ ...r, pct: (r.count / total) * 100 }))
-      data.sort((a, b) => b.pct - a.pct)
-      data = data.slice(0, MAX_DISPLAYED)
-    }
+    // Count the user's answer even if the DB hasn't caught up.
+    if (!data.find((r) => r.name === name)) data.push({ name, count: 1 })
 
-    const poolData = await Promise.all(data.map((r) => fetchPool(r.name, usingFallback)))
+    // Strict popularity: a rare submission falls off. It only wins ties.
+    const total = data.reduce((sum, r) => sum + r.count, 0)
+    const top = data
+      .sort((a, b) =>
+        b.count - a.count || Number(b.name === name) - Number(a.name === name)
+      )
+      .slice(0, MAX_DISPLAYED)
+      .map((r) => ({ ...r, pct: (r.count / total) * 100 }))
+
+    const poolData = await Promise.all(top.map((r) => fetchPool(r.name, usingFallback)))
 
     setSubmittedName(name)
-    setResults(data)
+    setResults(top)
     setPools(poolData)
     setLoading(false)
     return true
