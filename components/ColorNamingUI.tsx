@@ -172,7 +172,11 @@ export default function ColorNamingUI({
 
   function sanitize(str: string) {
     return str
-      .replace(/[^a-zA-Z0-9'\- ]/g, "")
+      .normalize("NFC")
+      .replace(/’/g, "'")
+      // ‌ and ‍ are invisible but part of the spelling in Persian and Indic scripts
+      .replace(/[^\p{L}\p{M}\p{N}‌‍'\- ]/gu, "")
+      .replace(/(?<![\p{L}\p{M}])[‌‍]+/gu, "")
       .replace(/\s+/g, " ")
       .trim()
       .toLowerCase()
@@ -398,7 +402,10 @@ export default function ColorNamingUI({
           value={input}
           onChange={handleChange}
           onBlur={handleBlur}
-          onKeyDown={(e) => e.key === "Enter" && handleSubmit()}
+          onKeyDown={(e) =>
+            // Enter also confirms an IME conversion (Japanese, Chinese, Korean)
+            e.key === "Enter" && !e.nativeEvent.isComposing && handleSubmit()
+          }
           maxLength={30}
           placeholder={t("placeholder")}
           autoComplete="off"
