@@ -70,28 +70,29 @@ export function useAllResults(
       const capped = userClusters.slice(0, MAX_GRID_CLUSTERS)
       const names  = capped.map((c) => c.name)
 
-      // Batch-fetch the crowd pool for each user-named term, in this language.
-      // Single round-trip via name = ANY(...). Sorted server-side so we can
-      // top-N per name on the client.
+      // Fetch the crowd pool for each user-named term, in this language. One
+      // query per name: a shared query hits PostgREST's max-rows limit and
+      // drops the less common names.
       const crowdByName = new Map<string, RGB[]>()
-      if (names.length > 0) {
-        const { data: crowd } = await supabase
-          .from("color_name_counts")
-          .select("name, color_hex, count")
-          .eq("language", language)
-          .in("name", names)
-          .order("count", { ascending: false })
+      await Promise.all(
+        names.map(async (name) => {
+          const { data: crowd } = await supabase
+            .from("color_name_counts")
+            .select("color_hex")
+            .eq("language", language)
+            .eq("name", name)
+            .order("count", { ascending: false })
+            .limit(CROWD_POOL_PER_NAME)
 
-        if (cancelled) return
-        for (const row of crowd ?? []) {
-          const list = crowdByName.get(row.name) ?? []
-          if (list.length >= CROWD_POOL_PER_NAME) continue
-          const rgb = hexToRgb(row.color_hex)
-          if (!rgb) continue
-          list.push(rgb)
-          crowdByName.set(row.name, list)
-        }
-      }
+          crowdByName.set(
+            name,
+            (crowd ?? [])
+              .map((r) => hexToRgb(r.color_hex))
+              .filter(Boolean) as RGB[]
+          )
+        })
+      )
+      if (cancelled) return
 
       const finalClusters: AllResultsCluster[] = capped.map((c) => ({
         ...c,
