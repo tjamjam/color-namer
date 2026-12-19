@@ -1,4 +1,4 @@
--- Guard rails for public.submissions. PROPOSED, NOT APPLIED.
+-- Guard rails for public.submissions. APPLIED 2026-12-19 to the Burlington Beaches Supabase project (one transaction, verified).
 -- The table currently accepts any insert from the public anon key: no shape checks, no rate limit.
 -- Everything below is additive. Constraints are NOT VALID, so existing rows are left alone. Works with the extension as shipped (v0.3.0).
 -- What it cannot stop: someone minting fresh user_tokens. That needs the gateway (server-side IP rate limit) described in the PR notes.
