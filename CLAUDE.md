@@ -36,7 +36,6 @@ lib/
   database.types.ts        Supabase-generated types (shared project — see below)
   useColorResults.ts       Fetch/submit hook with CVD fallback logic
   i18n.ts                  Chrome Translator API + MyMemory fallback, cached in localStorage
-  simplex.ts               2D simplex noise (currently unused in hot path)
 scripts/seed-wcs.ts        Seeds Supabase from sibling ../colorful-language/wcs.db (tsx)
 .github/workflows/submit.yml  workflow_dispatch → Chrome Web Store via curl
 ```
